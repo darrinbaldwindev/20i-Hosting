@@ -4,9 +4,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import check_ssh_wxr_intake as checker
 from check_ssh_wxr_intake import assess, WP, CONTENT, LIMIT
 
 def fixture():
@@ -135,6 +137,101 @@ class Intake(unittest.TestCase):
             self.assertEqual(p.returncode, 2, p.stderr)
             self.assertNotIn("PRIVATE-SYNTHETIC", p.stdout + p.stderr)
             self.assertIn("CONTENT_TAG_FORBIDDEN", p.stdout)
+
+
+class ExpandedIntake(unittest.TestCase):
+    def fixture(self):
+        root = fixture()
+        channel = root.find("channel")
+        channel.find("title").text = "Software Savings Hub — internal editorial transfer"
+        for tag, value in (
+            ("description", "Draft-only editorial review content; not an installation or publication package."),
+            ("language", "en"),
+            (WP + "base_site_url", "https://example.invalid/"),
+            (WP + "base_blog_url", "https://example.invalid/"),
+        ):
+            ET.SubElement(channel, tag).text = value
+        template = channel.find("item")
+        for item in channel.findall("item"):
+            channel.remove(item)
+        for n, slug in enumerate(checker.EXPANDED_SLUGS, 1):
+            item = ET.fromstring(ET.tostring(template))
+            item.find(WP+"post_id").text = str(n)
+            item.find(WP+"post_name").text = slug
+            item.find(WP+"post_type").text = "post" if n <= 21 else "page"
+            ET.SubElement(item, WP+"is_sticky").text = "0"
+            channel.append(item)
+        return root
+
+    def synthetic_check(self, root):
+        # Synthetic-only seam; production CLI has no pin override.
+        data = encode(root)
+        digest = hashlib.sha256(data).hexdigest()
+        blob = hashlib.sha1(b"blob " + str(len(data)).encode() + bytes([0]) + data,
+                            usedforsecurity=False).hexdigest()
+        with mock.patch.object(checker, "EXPANDED_SHA256", digest):
+            with mock.patch.object(checker, "EXPANDED_BLOB", blob):
+                return checker.assess_expanded(data, digest, 5, 21)
+
+    def test_expanded_shape_and_hold_flags(self):
+        r = self.synthetic_check(self.fixture())
+        self.assertEqual(r["result"], "STRUCTURAL_CHECK_ONLY_NOT_AUTHORIZED")
+        self.assertEqual((r["pages"], r["posts"]), (5, 21))
+        self.assertFalse(r["upload_authorized"])
+        self.assertFalse(r["target_inventory_verified"])
+        self.assertFalse(r["rollback_verified"])
+
+    def test_production_pins_reject_alternate_bytes(self):
+        data = encode(self.fixture())
+        self.assertEqual(checker.assess_expanded(data, hashlib.sha256(data).hexdigest(), 5, 21)["errors"],
+                         ["EXPANDED_HASH_MISMATCH"])
+
+    def test_wrong_counts(self):
+        data = encode(self.fixture())
+        self.assertEqual(checker.assess_expanded(data, hashlib.sha256(data).hexdigest(), 1, 7)["errors"],
+                         ["EXPANDED_COUNTS_REQUIRED"])
+
+    def test_expanded_schema_negatives(self):
+        for tag, value, code in (
+            ("title", "Wrong title", "SITE_TITLE_MISMATCH"),
+            ("language", "xx", "EXPANDED_METADATA_MISMATCH"),
+            (WP+"base_blog_url", "https://other.invalid/", "EXPANDED_METADATA_MISMATCH"),
+        ):
+            with self.subTest(tag=tag):
+                root = self.fixture()
+                root.find("channel/"+tag).text = value
+                self.assertEqual(self.synthetic_check(root)["errors"], [code])
+
+    def test_item_negatives(self):
+        for tag, value, code in (
+            (WP+"post_id", "31", "EXPANDED_IDENTITY_MISMATCH"),
+            (WP+"post_name", checker.EXPANDED_SLUGS[1], "EXPANDED_IDENTITY_MISMATCH"),
+            (WP+"post_type", "page", "EXPANDED_IDENTITY_MISMATCH"),
+            (WP+"is_sticky", "1", "STICKY_FORBIDDEN"),
+            (WP+"status", "publish", "POST_NOT_DRAFT"),
+            (WP+"post_parent", "1", "PARENT_FORBIDDEN"),
+            (WP+"ping_status", "open", "INTERACTION_NOT_CLOSED"),
+            (CONTENT+"encoded", "<script>bad</script>", "CONTENT_TAG_FORBIDDEN"),
+        ):
+            with self.subTest(tag=tag):
+                root = self.fixture()
+                root.find("channel/item/"+tag).text = value
+                self.assertEqual(self.synthetic_check(root)["errors"], [code])
+
+    def test_unknown_and_duplicate_fields(self):
+        for tag, value, code in (
+            (WP+"postmeta", "x", "ITEM_FIELD_FORBIDDEN"),
+            (WP+"is_sticky", "0", "FIELD_MISSING_OR_AMBIGUOUS"),
+        ):
+            with self.subTest(tag=tag):
+                root = self.fixture()
+                ET.SubElement(root.find("channel/item"), tag).text = value
+                self.assertEqual(self.synthetic_check(root)["errors"], [code])
+
+    def test_legacy_mode_rejects_expanded(self):
+        self.assertEqual(check(encode(self.fixture()), pages=5, posts=21)["errors"],
+                         ["SITE_TITLE_MISMATCH"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -136,17 +136,111 @@ def assess(data, expected_sha256, expected_pages, expected_posts):
         return blocked("INPUT_INVALID")
 
 
+
+# Affiliate PR94 a4b79d9, source-owner disposition #49 7376525282.
+# This profile accepts only ONE pinned expanded export, never a target.
+EXPANDED_BLOB = "056c16e6c4dae951ddfdd69ae0234fa6a0d66dc8"
+EXPANDED_SHA256 = "2571b8f246221f61ee098e309ac9cac230c9e28c71ead4e2a6ef1443dd199110"
+EXPANDED_SLUGS = (
+    "internal-ssh-blog-first-stack",
+    "internal-ssh-blog-lifetime",
+    "internal-ssh-blog-startup",
+    "internal-ssh-blog-ai-budget",
+    "internal-ssh-blog-hosting",
+    "internal-ssh-blog-email",
+    "internal-ssh-blog-country",
+    "internal-ssh-blog-disclosure",
+    "internal-ssh-blog-video-editors",
+    "internal-ssh-blog-automation-cost",
+    "internal-ssh-blog-password-tools",
+    "internal-ssh-blog-website-platforms",
+    "internal-ssh-blog-social-scheduling",
+    "internal-ssh-blog-seo-tools",
+    "internal-ssh-blog-software-perk-membership-comparison",
+    "internal-ssh-blog-automation-platform-decision-matrix",
+    "internal-ssh-blog-video-voice-workflow-comparison",
+    "internal-ssh-blog-seasonal-software-offer-checklist",
+    "internal-ssh-blog-free-first-mcp-software-evaluation",
+    "internal-ssh-blog-freelance-workspace-cost",
+    "internal-ssh-blog-creator-production-cost",
+    "internal-ssh-about",
+    "internal-ssh-method",
+    "internal-ssh-disclosure",
+    "internal-ssh-privacy",
+    "internal-ssh-corrections",
+)
+
+
+def assess_expanded(data, expected_sha256, expected_pages, expected_posts):
+    """Validate selected clean-target contract, not actual target inventory."""
+    try:
+        require(isinstance(data, bytes) and 0 < len(data) <= LIMIT, "INPUT_SIZE_OR_TYPE")
+        require(type(expected_pages) is int and type(expected_posts) is int and
+                (expected_pages, expected_posts) == (5, 21), "EXPANDED_COUNTS_REQUIRED")
+        require(isinstance(expected_sha256, str) and
+                re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha256), "EXPECTED_HASH_INVALID")
+        digest = hashlib.sha256(data).hexdigest()
+        require(digest == expected_sha256.lower() == EXPANDED_SHA256,
+                "EXPANDED_HASH_MISMATCH")
+        blob = hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + bytes([0]) + data,
+                            usedforsecurity=False).hexdigest()
+        require(blob == EXPANDED_BLOB, "EXPANDED_BLOB_MISMATCH")
+        source = data.decode("utf-8", errors="strict")
+        require(not re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", source, re.I), "XML_DTD_FORBIDDEN")
+        root = ET.fromstring(source)
+        require(root.tag == "rss" and root.attrib == {"version": "2.0"}, "RSS_SHAPE")
+        require(len(root) == 1 and root[0].tag == "channel", "CHANNEL_SHAPE")
+        channel = root[0]
+        require(not channel.attrib, "CHANNEL_SHAPE")
+        require(field(channel, "title") == "Software Savings Hub — internal editorial transfer",
+                "SITE_TITLE_MISMATCH")
+        metadata = {
+            "description": "Draft-only editorial review content; not an installation or publication package.",
+            "language": "en",
+            WP + "base_site_url": "https://example.invalid/",
+            WP + "base_blog_url": "https://example.invalid/",
+        }
+        for tag, value in metadata.items():
+            require(field(channel, tag) == value, "EXPANDED_METADATA_MISMATCH")
+            channel.remove(channel.find(tag))
+        items = channel.findall("item")
+        require(len(items) == len(EXPANDED_SLUGS) == 26, "ITEM_COUNT_MISMATCH")
+        for index, (item, slug) in enumerate(zip(items, EXPANDED_SLUGS), 1):
+            require(field(item, WP + "post_id") == str(index) and
+                    field(item, WP + "post_name") == slug and
+                    field(item, WP + "post_type") == ("post" if index <= 21 else "page"),
+                    "EXPANDED_IDENTITY_MISMATCH")
+            require(field(item, WP + "is_sticky") == "0", "STICKY_FORBIDDEN")
+            item.remove(item.find(WP + "is_sticky"))
+        # Project only explicitly reviewed metadata in memory. No transformed
+        # WXR is emitted. Reuse the unchanged legacy draft and inert HTML gate.
+        channel.find("title").text = "Software Savings Hub"
+        projected = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+        result = assess(projected, hashlib.sha256(projected).hexdigest(), 5, 21)
+        if result["result"] != "BLOCKED":
+            result["profile"] = "EXPANDED_CLEAN_TARGET_OFFLINE_ONLY"
+            result["target_inventory_verified"] = False
+            result["rollback_verified"] = False
+        return result
+    except Rejected as exc:
+        return blocked(str(exc))
+    except (UnicodeError, ET.ParseError, ValueError, RecursionError):
+        return blocked("INPUT_INVALID")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("wxr", type=Path)
     p.add_argument("--sha256", required=True)
     p.add_argument("--pages", type=int, required=True)
     p.add_argument("--posts", type=int, required=True)
+    p.add_argument("--expanded-clean-target", action="store_true")
     args = p.parse_args()
     try:
         with args.wxr.open("rb") as f:
             data = f.read(LIMIT + 1)
-        result = assess(data, args.sha256, args.pages, args.posts)
+        checker = assess_expanded if args.expanded_clean_target else assess
+        result = checker(data, args.sha256, args.pages, args.posts)
     except OSError:
         result = blocked("INPUT_UNREADABLE")
     print(json.dumps(result))
