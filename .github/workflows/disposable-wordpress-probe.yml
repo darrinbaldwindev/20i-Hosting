@@ -1,0 +1,20 @@
+name: Disposable WordPress runner capability (synthetic only)
+on:
+  pull_request:
+    paths:
+      - 'tools/probe-disposable-wordpress.sh'
+      - '.github/workflows/disposable-wordpress-probe.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Shell syntax
+        run: bash -n tools/probe-disposable-wordpress.sh
+      - name: Synthetic isolated runtime and rollback probe
+        run: bash tools/probe-disposable-wordpress.sh

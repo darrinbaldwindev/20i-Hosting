@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# Synthetic runner capability only; no customer data or provider access.
+set -Eeuo pipefail
+umask 077
+tag="20i-probe-$$_$(date +%s)"
+net="$tag-net"; db="$tag-db"; wp="$tag-wp"
+dbvol="$tag-dbvol"; wpvol="$tag-wpvol"
+scratch="$(mktemp -d)"
+stage=setup
+cleanup() {
+  local rc=$? failed=0
+  trap - EXIT
+  if (( rc != 0 )); then printf 'FAIL stage=%s exit=%s\n' "$stage" "$rc" >&2; fi
+  for container in "$wp" "$db"; do
+    if docker container inspect "$container" >/dev/null 2>&1; then
+      docker rm -f "$container" >/dev/null || failed=1
+    fi
+  done
+  for volume in "$wpvol" "$dbvol"; do
+    if docker volume inspect "$volume" >/dev/null 2>&1; then
+      docker volume rm "$volume" >/dev/null || failed=1
+    fi
+  done
+  if docker network inspect "$net" >/dev/null 2>&1; then
+    docker network rm "$net" >/dev/null || failed=1
+  fi
+  rm -rf -- "$scratch" || failed=1
+  if (( failed != 0 )); then echo 'FAIL cleanup' >&2; exit 1; fi
+  echo 'PASS cleanup: disposable resources removed'
+  exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+dbimage='mariadb:11.4@sha256:221c31c85c2243416cd7067326bc803694243bcf1d1edd3e655bee3e3124a476'
+wpimage='wordpress:php8.2-apache@sha256:2786db67508e6571257ecd08b7aab47130f16b4cd7625ccd17abae5574d74114'
+cliimage='wordpress:cli@sha256:a952446de3c7cd9401d75a89c4e73f7123f500d9a3a981a9b72a936b8c390737'
+stage=image-pull
+for image in "$dbimage" "$wpimage" "$cliimage"; do docker pull "$image" >/dev/null; done
+stage=isolated-network
+docker network create --internal "$net" >/dev/null
+test "$(docker network inspect -f '{{.Internal}}' "$net")" = true
+docker volume create "$dbvol" >/dev/null
+docker volume create "$wpvol" >/dev/null
+dbpass="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
+rootpass="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
+adminpass="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
+stage=containers
+docker run -d --name "$db" --network "$net" -v "$dbvol:/var/lib/mysql" \
+  -e MARIADB_ROOT_PASSWORD="$rootpass" -e MARIADB_DATABASE=wordpress \
+  -e MARIADB_USER=wp -e MARIADB_PASSWORD="$dbpass" "$dbimage" >/dev/null
+docker run -d --name "$wp" --network "$net" -v "$wpvol:/var/www/html" \
+  -e WORDPRESS_DB_HOST="$db:3306" -e WORDPRESS_DB_NAME=wordpress \
+  -e WORDPRESS_DB_USER=wp -e WORDPRESS_DB_PASSWORD="$dbpass" \
+  -e WORDPRESS_CONFIG_EXTRA="define('WP_ENVIRONMENT_TYPE','local'); define('DISABLE_WP_CRON',true); define('WP_HTTP_BLOCK_EXTERNAL',true);" \
+  "$wpimage" >/dev/null
+test -z "$(docker port "$wp")"
+test -z "$(docker port "$db")"
+wpcli() {
+  docker run --rm --network "$net" --volumes-from "$wp" \
+    -e WORDPRESS_DB_HOST="$db:3306" -e WORDPRESS_DB_NAME=wordpress \
+    -e WORDPRESS_DB_USER=wp -e WORDPRESS_DB_PASSWORD="$dbpass" \
+    -e WORDPRESS_CONFIG_EXTRA="define('WP_ENVIRONMENT_TYPE','local'); define('DISABLE_WP_CRON',true); define('WP_HTTP_BLOCK_EXTERNAL',true);" \
+    --user 33:33 --workdir /var/www/html "$cliimage" wp "$@"
+}
+stage=readiness
+ready=0
+for _ in $(seq 1 90); do
+  if docker exec "$wp" test -f /var/www/html/wp-config.php &&
+     docker exec "$db" sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE" -e "SELECT 1" >/dev/null 2>&1'; then
+    ready=1; break
+  fi
+  sleep 2
+done
+test "$ready" = 1
+stage=install
+wpcli core install --url=http://example.invalid --title="Synthetic runner probe" \
+  --admin_user=probe_admin --admin_password="$adminpass" --admin_email=probe@example.invalid --skip-email >/dev/null
+wpcli core is-installed
+wpcli eval 'if (wp_get_environment_type() !== "local" || is_multisite() || !WP_HTTP_BLOCK_EXTERNAL || !DISABLE_WP_CRON) { exit(1); }'
+echo 'PASS isolated single-site local WordPress'
+wpcli core version
+wpcli --version
+docker exec "$wp" php -r 'echo "Web PHP ".PHP_VERSION.PHP_EOL;'
+inventory() {
+  wpcli eval 'global $wpdb; echo wp_json_encode($wpdb->get_results("SELECT ID,post_type,post_status,post_name FROM {$wpdb->posts} ORDER BY ID", ARRAY_A));'
+}
+stage=snapshot
+inventory > "$scratch/before.json"
+docker exec "$db" sh -c 'exec mariadb-dump --single-transaction --skip-lock-tables -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' > "$scratch/db.sql"
+test -s "$scratch/db.sql"
+stage=draft
+post="$(wpcli post create --post_type=post --post_status=draft --post_title='Synthetic disposable draft' --post_name=synthetic-disposable-probe --porcelain)"
+[[ "$post" =~ ^[1-9][0-9]*$ ]]
+test "$(wpcli post get "$post" --field=post_status)" = draft
+inventory > "$scratch/after.json"
+python3 - "$scratch/before.json" "$scratch/after.json" "$post" <<'PY'
+import json,sys
+before=json.load(open(sys.argv[1])); after=json.load(open(sys.argv[2]))
+new=[x for x in after if str(x["ID"])==sys.argv[3]]
+assert len(new)==1 and new[0]["post_status"]=="draft" and new[0]["post_type"]=="post"
+assert [x for x in after if str(x["ID"])!=sys.argv[3]]==before
+PY
+echo 'PASS synthetic draft and unchanged pre-existing post inventory'
+stage=restore
+docker exec -i "$db" sh -c 'exec mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' < "$scratch/db.sql"
+inventory > "$scratch/restored.json"
+cmp "$scratch/before.json" "$scratch/restored.json"
+echo 'PASS disposable database restore: post inventory matches baseline'
+echo 'SYNTHETIC_RUNTIME_PROBE_PASS_NOT_IMPORT_OR_DEPLOYMENT_APPROVAL'
