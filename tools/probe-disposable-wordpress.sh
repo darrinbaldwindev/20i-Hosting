@@ -44,7 +44,6 @@ docker volume create "$dbvol" >/dev/null
 docker volume create "$wpvol" >/dev/null
 dbpass="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
 rootpass="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
-adminpass="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
 stage=containers
 docker run -d --name "$db" --network "$net" -v "$dbvol:/var/lib/mysql" \
   -e MARIADB_ROOT_PASSWORD="$rootpass" -e MARIADB_DATABASE=wordpress \
@@ -63,11 +62,26 @@ wpcli() {
     -e WORDPRESS_CONFIG_EXTRA="define('WP_ENVIRONMENT_TYPE','local'); define('DISABLE_WP_CRON',true); define('WP_HTTP_BLOCK_EXTERNAL',true);" \
     --user 33:33 --workdir /var/www/html "$cliimage" wp "$@"
 }
+# The DB client reads a temporary option file inside the disposable DB
+# container. The random password is never a client command-line argument.
+# The container daemon/root can still inspect its environment.
+dbcli() {
+  docker exec -i "$db" sh -c '
+    set -eu
+    : "${MARIADB_USER:?}" "${MARIADB_PASSWORD:?}" "${MARIADB_DATABASE:?}"
+    umask 077
+    f="$(mktemp)"
+    trap "rm -f -- \"$f\"" EXIT
+    printf "[client]\nuser=%s\npassword=%s\n" "$MARIADB_USER" "$MARIADB_PASSWORD" > "$f"
+    cmd="$1"; shift
+    "$cmd" --defaults-extra-file="$f" "$@" "$MARIADB_DATABASE"
+  ' sh "$@"
+}
 stage=readiness
 ready=0
 for _ in $(seq 1 90); do
   if docker exec "$wp" test -f /var/www/html/wp-config.php &&
-     docker exec "$db" sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE" -e "SELECT 1" >/dev/null 2>&1'; then
+     dbcli mariadb -e "SELECT 1" >/dev/null 2>&1; then
     ready=1; break
   fi
   sleep 2
@@ -75,7 +89,7 @@ done
 test "$ready" = 1
 stage=install
 wpcli core install --url=http://example.invalid --title="Synthetic runner probe" \
-  --admin_user=probe_admin --admin_password="$adminpass" --admin_email=probe@example.invalid --skip-email >/dev/null
+  --admin_user=probe_admin --admin_email=probe@example.invalid --skip-email >/dev/null
 wpcli core is-installed
 wpcli eval 'if (wp_get_environment_type() !== "local" || is_multisite() || !WP_HTTP_BLOCK_EXTERNAL || !DISABLE_WP_CRON) { exit(1); }'
 echo 'PASS isolated single-site local WordPress'
@@ -87,7 +101,7 @@ inventory() {
 }
 stage=snapshot
 inventory > "$scratch/before.json"
-docker exec "$db" sh -c 'exec mariadb-dump --single-transaction --skip-lock-tables -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' > "$scratch/db.sql"
+dbcli mariadb-dump --single-transaction --skip-lock-tables > "$scratch/db.sql"
 test -s "$scratch/db.sql"
 stage=draft
 post="$(wpcli post create --post_type=post --post_status=draft --post_title='Synthetic disposable draft' --post_name=synthetic-disposable-probe --porcelain)"
@@ -103,7 +117,7 @@ assert [x for x in after if str(x["ID"])!=sys.argv[3]]==before
 PY
 echo 'PASS synthetic draft and unchanged pre-existing post inventory'
 stage=restore
-docker exec -i "$db" sh -c 'exec mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' < "$scratch/db.sql"
+dbcli mariadb < "$scratch/db.sql"
 inventory > "$scratch/restored.json"
 cmp "$scratch/before.json" "$scratch/restored.json"
 echo 'PASS disposable database restore: post inventory matches baseline'
