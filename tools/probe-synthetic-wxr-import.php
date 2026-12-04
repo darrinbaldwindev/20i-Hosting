@@ -47,6 +47,58 @@ function probe_wxr($kind) {
     }
     return $xml . '</channel></rss>';
 }
+function probe_draft_readback($before, $after, $kind, $author_id) {
+    $new = array_diff_key($after, $before);
+    probe_require(count($new) === 2, 'IMPORT_COUNT_MISMATCH');
+    foreach ($before as $id => $row) {
+        probe_require(isset($after[$id]) && $after[$id] === $row, 'BASELINE_ROW_CHANGED');
+    }
+    foreach (array('post', 'page') as $type) {
+        $slug = "synthetic-$kind-$type";
+        $rows = array_values(array_filter($new, function ($r) use ($slug) { return $r['post_name'] === $slug; }));
+        probe_require(count($rows) === 1, 'SLUG_COUNT_MISMATCH');
+        $row = $rows[0];
+        probe_require($row['post_title'] === $slug && $row['post_status'] === 'draft' && $row['post_type'] === $type
+            && (int)$row['post_author'] === (int)$author_id && (int)$row['post_parent'] === 0
+            && $row['comment_status'] === 'closed' && $row['ping_status'] === 'closed'
+            && $row['post_date'] !== '0000-00-00 00:00:00'
+            && $row['post_content'] === '<p>Synthetic fixture</p>'
+            && !is_sticky((int)$row['ID']), 'DRAFT_READBACK_MISMATCH');
+    }
+}
+function probe_readback_regressions($before, $after, $sparse_id, $author_id) {
+    // Exercise the readback predicate with modified snapshots, without writing to WordPress.
+    $mutations = array();
+    foreach (array('post_content' => 'changed', 'post_status' => 'publish', 'post_author' => '0') as $field => $value) {
+        $changed = $after;
+        $changed[$sparse_id][$field] = $value;
+        $mutations[$field] = array($changed, 'BASELINE_ROW_CHANGED');
+    }
+    $replacement = $after;
+    unset($replacement[$sparse_id]);
+    $replacement_id = max(array_keys($after)) + 1;
+    $replacement[$replacement_id] = array_replace($after[$sparse_id], array(
+        'ID' => (string)$replacement_id,
+        'post_name' => 'unrelated-replacement',
+    ));
+    $mutations['replaced_row'] = array($replacement, 'IMPORT_COUNT_MISMATCH');
+
+    $wrong_title = $after;
+    $explicit_id = array_key_first(array_diff_key($after, $before));
+    $wrong_title[$explicit_id]['post_title'] = 'wrong title';
+    $mutations['post_title'] = array($wrong_title, 'DRAFT_READBACK_MISMATCH');
+
+    foreach ($mutations as $name => list($snapshot, $expected_error)) {
+        $actual_error = null;
+        try {
+            probe_draft_readback($before, $snapshot, 'explicit', $author_id);
+        } catch (RuntimeException $error) {
+            $actual_error = $error->getMessage();
+        }
+        probe_require($actual_error === $expected_error, "READBACK_REGRESSION_$name");
+    }
+    echo 'PASS readback regressions: all five invalid snapshots rejected' . PHP_EOL;
+}
 $initial = probe_posts();
 $users = probe_users();
 probe_require(isset($initial[1], $initial[2]), 'BASELINE_COLLISION_FIXTURE_REQUIRED');
@@ -89,22 +141,11 @@ foreach (array('sparse', 'explicit') as $kind) {
             $issues[] = "WARNINGS_$kind";
         }
         $after = probe_posts();
-        $new = array_diff_key($after, $before);
-        probe_require(count($new) === 2, 'IMPORT_COUNT_MISMATCH');
-        foreach ($before as $id => $row) {
-            probe_require(isset($after[$id]) && $after[$id] === $row, 'BASELINE_ROW_CHANGED');
-        }
-        foreach (array('post', 'page') as $type) {
-            $slug = "synthetic-$kind-$type";
-            $rows = array_values(array_filter($new, function ($r) use ($slug) { return $r['post_name'] === $slug; }));
-            probe_require(count($rows) === 1, 'SLUG_COUNT_MISMATCH');
-            $row = $rows[0];
-            probe_require($row['post_title'] === $slug && $row['post_status'] === 'draft' && $row['post_type'] === $type
-                && (int)$row['post_author'] === (int)$actor->ID && (int)$row['post_parent'] === 0
-                && $row['comment_status'] === 'closed' && $row['ping_status'] === 'closed'
-                && $row['post_date'] !== '0000-00-00 00:00:00'
-                && $row['post_content'] === '<p>Synthetic fixture</p>'
-                && !is_sticky((int)$row['ID']), 'DRAFT_READBACK_MISMATCH');
+        probe_draft_readback($before, $after, $kind, $actor->ID);
+        if ($kind === 'sparse') {
+            $sparse_id = array_key_first(array_diff_key($after, $before));
+        } else {
+            probe_readback_regressions($before, $after, $sparse_id, $actor->ID);
         }
         probe_require(probe_users() === $users, 'USER_INVENTORY_CHANGED');
         echo "PASS $kind: two new drafts, intended author, all pre-existing rows unchanged, no new users" . PHP_EOL;
