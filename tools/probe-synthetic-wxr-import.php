@@ -47,9 +47,9 @@ function probe_wxr($kind) {
     }
     return $xml . '</channel></rss>';
 }
-$before = probe_posts();
+$initial = probe_posts();
 $users = probe_users();
-probe_require(isset($before[1], $before[2]), 'BASELINE_COLLISION_FIXTURE_REQUIRED');
+probe_require(isset($initial[1], $initial[2]), 'BASELINE_COLLISION_FIXTURE_REQUIRED');
 $issues = array();
 echo 'Importer 0.9.7, CLI PHP ' . PHP_VERSION . ', SimpleXML=' . (int) extension_loaded('simplexml') . ', XML=' . (int) extension_loaded('xml') . ', DOM=' . (int) extension_loaded('dom') . PHP_EOL;
 foreach (array('sparse', 'explicit') as $kind) {
@@ -75,6 +75,7 @@ foreach (array('sparse', 'explicit') as $kind) {
             $warnings[] = array($severity, basename($source), $line);
             return true;
         }, E_WARNING | E_NOTICE | E_USER_WARNING | E_USER_NOTICE);
+        $before = probe_posts();
         ob_start();
         try {
             $importer->import($file, array('rewrite_urls' => false));
@@ -89,8 +90,7 @@ foreach (array('sparse', 'explicit') as $kind) {
         }
         $after = probe_posts();
         $new = array_diff_key($after, $before);
-        $expected = $kind === 'sparse' ? 2 : 4;
-        probe_require(count($new) === $expected, 'IMPORT_COUNT_MISMATCH');
+        probe_require(count($new) === 2, 'IMPORT_COUNT_MISMATCH');
         foreach ($before as $id => $row) {
             probe_require(isset($after[$id]) && $after[$id] === $row, 'BASELINE_ROW_CHANGED');
         }
@@ -99,7 +99,7 @@ foreach (array('sparse', 'explicit') as $kind) {
             $rows = array_values(array_filter($new, function ($r) use ($slug) { return $r['post_name'] === $slug; }));
             probe_require(count($rows) === 1, 'SLUG_COUNT_MISMATCH');
             $row = $rows[0];
-            probe_require($row['post_status'] === 'draft' && $row['post_type'] === $type
+            probe_require($row['post_title'] === $slug && $row['post_status'] === 'draft' && $row['post_type'] === $type
                 && (int)$row['post_author'] === (int)$actor->ID && (int)$row['post_parent'] === 0
                 && $row['comment_status'] === 'closed' && $row['ping_status'] === 'closed'
                 && $row['post_date'] !== '0000-00-00 00:00:00'
@@ -107,7 +107,7 @@ foreach (array('sparse', 'explicit') as $kind) {
                 && !is_sticky((int)$row['ID']), 'DRAFT_READBACK_MISMATCH');
         }
         probe_require(probe_users() === $users, 'USER_INVENTORY_CHANGED');
-        echo "PASS $kind: two new drafts, intended author, no overwritten rows or new users" . PHP_EOL;
+        echo "PASS $kind: two new drafts, intended author, all pre-existing rows unchanged, no new users" . PHP_EOL;
     } finally {
         unlink($file);
     }
