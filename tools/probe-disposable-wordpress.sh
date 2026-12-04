@@ -99,9 +99,23 @@ docker exec "$wp" php -r 'echo "Web PHP ".PHP_VERSION.PHP_EOL;'
 inventory() {
   wpcli eval 'global $wpdb; echo wp_json_encode($wpdb->get_results("SELECT * FROM {$wpdb->posts} ORDER BY ID", ARRAY_A));'
 }
+# Ordered logical SQL snapshot of the complete disposable database. Do not
+# log dump contents (they include generated credentials and synthetic rows).
+logical_dump() {
+  dbcli mariadb-dump --single-transaction --skip-lock-tables \
+    --skip-comments --skip-dump-date --order-by-primary --hex-blob
+}
+assert_database_restored() {
+  logical_dump > "$scratch/restored-full.sql"
+  if ! cmp -s "$scratch/db.sql" "$scratch/restored-full.sql"; then
+    echo 'FAIL complete logical database snapshot differs after restore' >&2
+    return 1
+  fi
+  echo 'PASS complete logical database snapshot restored'
+}
 stage=snapshot
 inventory > "$scratch/before.json"
-dbcli mariadb-dump --single-transaction --skip-lock-tables > "$scratch/db.sql"
+logical_dump > "$scratch/db.sql"
 test -s "$scratch/db.sql"
 stage=draft
 post="$(wpcli post create --post_type=post --post_status=draft --post_title='Synthetic disposable draft' --post_name=synthetic-disposable-probe --porcelain)"
@@ -116,8 +130,23 @@ assert len(new)==1 and new[0]["post_status"]=="draft" and new[0]["post_type"]=="
 assert [x for x in after if str(x["ID"])!=sys.argv[3]]==before
 PY
 echo 'PASS synthetic draft and unchanged pre-existing post inventory'
+stage=nonpost-mutations
+# Verify a real option and user mutation outside wp_posts, so a post-only
+# restoration cannot satisfy the database rollback test.
+wpcli option add 20i_synthetic_rollback_probe synthetic-marker >/dev/null
+test "$(wpcli option get 20i_synthetic_rollback_probe)" = synthetic-marker
+uid="$(wpcli user create probe_rollback_user rollback@example.invalid --role=subscriber --porcelain)"
+[[ "$uid" =~ ^[1-9][0-9]*$ ]]
+test "$(wpcli user get "$uid" --field=user_login)" = probe_rollback_user
+logical_dump > "$scratch/mutated-full.sql"
+if cmp -s "$scratch/db.sql" "$scratch/mutated-full.sql"; then
+  echo 'FAIL mutation did not alter logical database snapshot' >&2
+  exit 1
+fi
+echo 'PASS non-post synthetic user and option mutations verified'
 stage=restore
 dbcli mariadb < "$scratch/db.sql"
+assert_database_restored
 inventory > "$scratch/restored.json"
 cmp "$scratch/before.json" "$scratch/restored.json"
 echo 'PASS disposable database restore: post inventory matches baseline'
@@ -132,6 +161,7 @@ wpcli eval-file /var/www/html/20i-import-probe.php > "$scratch/import.log" 2>&1 
 cat "$scratch/import.log"
 stage=import-restore
 dbcli mariadb < "$scratch/db.sql"
+assert_database_restored
 inventory > "$scratch/import-restored.json"
 cmp "$scratch/before.json" "$scratch/import-restored.json"
 echo 'PASS synthetic importer database restore: full post rows match baseline'
