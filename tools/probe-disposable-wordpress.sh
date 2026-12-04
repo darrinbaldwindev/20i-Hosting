@@ -97,7 +97,7 @@ wpcli core version
 wpcli --version
 docker exec "$wp" php -r 'echo "Web PHP ".PHP_VERSION.PHP_EOL;'
 inventory() {
-  wpcli eval 'global $wpdb; echo wp_json_encode($wpdb->get_results("SELECT ID,post_type,post_status,post_name FROM {$wpdb->posts} ORDER BY ID", ARRAY_A));'
+  wpcli eval 'global $wpdb; echo wp_json_encode($wpdb->get_results("SELECT * FROM {$wpdb->posts} ORDER BY ID", ARRAY_A));'
 }
 stage=snapshot
 inventory > "$scratch/before.json"
@@ -122,3 +122,19 @@ inventory > "$scratch/restored.json"
 cmp "$scratch/before.json" "$scratch/restored.json"
 echo 'PASS disposable database restore: post inventory matches baseline'
 echo 'SYNTHETIC_RUNTIME_PROBE_PASS_NOT_IMPORT_OR_DEPLOYMENT_APPROVAL'
+stage=importer-source
+test "$(git -C upstream-importer rev-parse HEAD)" = 2fd6589b4db2e1551ea7826f1ebe2dcc3db9f362
+docker cp upstream-importer/src "$wp:/var/www/html/20i-importer"
+docker cp tools/probe-synthetic-wxr-import.php "$wp:/var/www/html/20i-import-probe.php"
+stage=synthetic-import
+import_rc=0
+wpcli eval-file /var/www/html/20i-import-probe.php > "$scratch/import.log" 2>&1 || import_rc=$?
+cat "$scratch/import.log"
+stage=import-restore
+dbcli mariadb < "$scratch/db.sql"
+inventory > "$scratch/import-restored.json"
+cmp "$scratch/before.json" "$scratch/import-restored.json"
+echo 'PASS synthetic importer database restore: full post rows match baseline'
+test "$import_rc" = 0
+grep -Fxq 'SYNTHETIC_WXR_IMPORT_PASS_NOT_TARGET_ADMISSION' "$scratch/import.log"
+

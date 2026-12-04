@@ -4,6 +4,7 @@ on:
     paths:
       - 'tools/probe-disposable-wordpress.sh'
       - '.github/workflows/disposable-wordpress-probe.yml'
+      - 'tools/probe-synthetic-wxr-import.php'
 permissions:
   contents: read
 jobs:
@@ -13,6 +14,13 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
+          persist-credentials: false
+      - name: Checkout public pinned importer source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: WordPress/wordpress-importer
+          ref: 2fd6589b4db2e1551ea7826f1ebe2dcc3db9f362
+          path: upstream-importer
           persist-credentials: false
       - name: Shell syntax
         run: bash -n tools/probe-disposable-wordpress.sh
