@@ -4,7 +4,7 @@ set -Eeuo pipefail
 umask 077
 tag="20i-probe-$$_$(date +%s)"
 net="$tag-net"; db="$tag-db"; wp="$tag-wp"
-dbvol="$tag-dbvol"; wpvol="$tag-wpvol"
+dbvol="$tag-dbvol"; wpvol="$tag-wpvol"; restorevol="$tag-restorevol"
 scratch="$(mktemp -d)"
 stage=setup
 cleanup() {
@@ -16,7 +16,7 @@ cleanup() {
       docker rm -f "$container" >/dev/null || failed=1
     fi
   done
-  for volume in "$wpvol" "$dbvol"; do
+  for volume in "$restorevol" "$wpvol" "$dbvol"; do
     if docker volume inspect "$volume" >/dev/null 2>&1; then
       docker volume rm "$volume" >/dev/null || failed=1
     fi
@@ -168,3 +168,35 @@ echo 'PASS synthetic importer database restore: full post rows match baseline'
 test "$import_rc" = 0
 grep -Fxq 'SYNTHETIC_WXR_IMPORT_PASS_NOT_TARGET_ADMISSION' "$scratch/import.log"
 
+# Test a separate clean-volume restore, not a destructive in-place overwrite.
+# The baseline contains only disposable synthetic files; keep its bytes private
+# to runner scratch and never upload or print the archive.
+stage=filesystem-baseline
+docker exec "$wp" sh -c 'umask 077; mkdir /var/www/html/.20i-rollback-probe; printf "%s\n" baseline > /var/www/html/.20i-rollback-probe/marker'
+docker exec "$wp" tar --sort=name --numeric-owner --format=gnu -cf - -C /var/www/html . > "$scratch/files-before.tar"
+test -s "$scratch/files-before.tar"
+stage=filesystem-mutation
+docker exec "$wp" sh -c 'printf "%s\n" changed > /var/www/html/.20i-rollback-probe/marker; printf "%s\n" extra > /var/www/html/.20i-rollback-probe/extra'
+docker exec "$wp" sh -c 'test "$(cat /var/www/html/.20i-rollback-probe/marker)" = changed && test -f /var/www/html/.20i-rollback-probe/extra'
+docker exec "$wp" tar --sort=name --numeric-owner --format=gnu -cf - -C /var/www/html . > "$scratch/files-mutated.tar"
+if cmp -s "$scratch/files-before.tar" "$scratch/files-mutated.tar"; then
+  echo 'FAIL synthetic filesystem mutation did not change archive' >&2
+  exit 1
+fi
+echo 'PASS synthetic filesystem mutations verified'
+stage=filesystem-restore
+docker volume create "$restorevol" >/dev/null
+docker run --rm -i --network none --entrypoint tar \
+  --mount "type=volume,source=$restorevol,target=/var/www/html,volume-nocopy" \
+  "$wpimage" --numeric-owner -xpf - -C /var/www/html < "$scratch/files-before.tar"
+docker run --rm --network none --entrypoint tar \
+  --mount "type=volume,source=$restorevol,target=/var/www/html,volume-nocopy" \
+  "$wpimage" --sort=name --numeric-owner --format=gnu -cf - -C /var/www/html . > "$scratch/files-restored.tar"
+if ! cmp -s "$scratch/files-before.tar" "$scratch/files-restored.tar"; then
+  echo 'FAIL restored clean volume differs from baseline archive' >&2
+  exit 1
+fi
+docker run --rm --network none --entrypoint sh \
+  --mount "type=volume,source=$restorevol,target=/var/www/html,volume-nocopy" \
+  "$wpimage" -c 'test "$(cat /var/www/html/.20i-rollback-probe/marker)" = baseline && test ! -e /var/www/html/.20i-rollback-probe/extra'
+echo 'PASS complete synthetic WordPress filesystem archive restored into clean volume'
