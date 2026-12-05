@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 umask 077
 tag="20i-probe-$$_$(date +%s)"
-net="$tag-net"; db="$tag-db"; wp="$tag-wp"
+net="$tag-net"; db="$tag-db"; wp="$tag-wp"; wp_restore="$tag-wp-restored"
 dbvol="$tag-dbvol"; wpvol="$tag-wpvol"; restorevol="$tag-restorevol"
 scratch="$(mktemp -d)"
 stage=setup
@@ -11,7 +11,7 @@ cleanup() {
   local rc=$? failed=0
   trap - EXIT
   if (( rc != 0 )); then printf 'FAIL stage=%s exit=%s\n' "$stage" "$rc" >&2; fi
-  for container in "$wp" "$db"; do
+  for container in "$wp_restore" "$wp" "$db"; do
     if docker container inspect "$container" >/dev/null 2>&1; then
       docker rm -f "$container" >/dev/null || failed=1
     fi
@@ -200,3 +200,38 @@ docker run --rm --network none --entrypoint sh \
   --mount "type=volume,source=$restorevol,target=/var/www/html,volume-nocopy" \
   "$wpimage" -c 'test "$(cat /var/www/html/.20i-rollback-probe/marker)" = baseline && test ! -e /var/www/html/.20i-rollback-probe/extra'
 echo 'PASS complete synthetic WordPress filesystem archive restored into clean volume'
+
+# Boot the restored files with the restored database, not the original
+# web container. No port publishing or non-synthetic requests.
+stage=restored-boot
+docker stop "$wp" >/dev/null
+test "$(docker inspect -f '{{.State.Running}}' "$wp")" = false
+docker run -d --name "$wp_restore" --network "$net" \
+  --mount "type=volume,source=$restorevol,target=/var/www/html,volume-nocopy" \
+  -e WORDPRESS_DB_HOST="$db:3306" -e WORDPRESS_DB_NAME=wordpress \
+  -e WORDPRESS_DB_USER=wp -e WORDPRESS_DB_PASSWORD="$dbpass" \
+  -e WORDPRESS_CONFIG_EXTRA="define('WP_ENVIRONMENT_TYPE','local'); define('DISABLE_WP_CRON',true); define('WP_HTTP_BLOCK_EXTERNAL',true);" \
+  "$wpimage" >/dev/null
+test -z "$(docker port "$wp_restore")"
+test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/www/html"}}{{.Name}}{{end}}{{end}}' "$wp_restore")" = "$restorevol"
+test "$(docker network inspect -f '{{.Internal}}' "$net")" = true
+ready=0
+for _ in $(seq 1 30); do
+  if docker exec "$wp_restore" php -r '
+    $ctx = stream_context_create(["http" => ["header" => "Host: example.invalid\r\n", "timeout" => 5, "follow_location" => 0]]);
+    $body = @file_get_contents("http://127.0.0.1/", false, $ctx);
+    if ($body === false || !preg_match("~^HTTP/\S+ 200(?: |$)~", $http_response_header[0] ?? "") ||
+        !str_contains($body, "Synthetic runner probe") || !str_contains($body, "Hello world!")) { exit(1); }
+  ' >/dev/null 2>&1; then
+    ready=1; break
+  fi
+  sleep 2
+done
+test "$ready" = 1
+echo 'PASS restored WordPress served expected synthetic homepage over internal HTTP'
+wp="$wp_restore" wpcli core is-installed
+wp="$wp_restore" wpcli eval 'if (wp_get_environment_type() !== "local" || is_multisite() || !WP_HTTP_BLOCK_EXTERNAL || !DISABLE_WP_CRON || get_option("blogname") !== "Synthetic runner probe" || !get_user_by("login","probe_admin") || get_user_by("login","probe_rollback_user") || get_option("20i_synthetic_rollback_probe", null) !== null) { exit(1); }'
+wp="$wp_restore" inventory > "$scratch/boot-restored.json"
+cmp "$scratch/before.json" "$scratch/boot-restored.json"
+echo 'PASS restored WordPress CLI and complete baseline post inventory'
+echo 'SYNTHETIC_RECOVERY_BOOT_PASS_NOT_PROVIDER_ADMISSION'
