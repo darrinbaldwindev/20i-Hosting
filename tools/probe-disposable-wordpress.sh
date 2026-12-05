@@ -113,6 +113,52 @@ assert_database_restored() {
   fi
   echo 'PASS complete logical database snapshot restored'
 }
+# Warm the synthetic default theme before snapshotting: the first real
+# frontend request can materialize core-managed theme records.
+probe_homepage() {
+  ready=0
+  for _ in $(seq 1 30); do
+    if docker exec "$1" php -r '
+      $ctx = stream_context_create(["http" => ["header" => "Host: example.invalid\r\n", "timeout" => 5, "follow_location" => 0]]);
+      $body = @file_get_contents("http://127.0.0.1/", false, $ctx);
+      if ($body === false || !preg_match("~^HTTP/\S+ 200(?: |$)~", $http_response_header[0] ?? "") ||
+          !str_contains($body, "Synthetic runner probe") || !str_contains($body, "Hello world!")) { exit(1); }
+    ' >/dev/null 2>&1; then
+      ready=1; break
+    fi
+    sleep 2
+  done
+  test "$ready" = 1
+}
+compare_posts() {
+  python3 - "$1" "$2" "$3" <<'PY'
+import json, sys
+before, after = ({str(r["ID"]): r for r in json.load(open(p))} for p in sys.argv[1:3])
+added = sorted(set(after) - set(before))
+removed = sorted(set(before) - set(after))
+changed = {i: sorted(k for k in set(before[i]) | set(after[i])
+                      if before[i].get(k) != after[i].get(k))
+           for i in sorted(set(before) & set(after)) if before[i] != after[i]}
+# Only IDs, types, and changed field names; no data values in logs.
+print("POST_DIFF", sys.argv[3], json.dumps({
+    "added": [{"id": i, "type": after[i]["post_type"], "status": after[i]["post_status"]} for i in added],
+    "removed": removed, "changed_fields": changed}, sort_keys=True))
+if sys.argv[3] == "initial-warmup":
+    assert not removed and not changed
+    assert all(after[i]["post_type"] == "wp_global_styles" for i in added)
+else:
+    assert not added and not removed and not changed
+PY
+}
+stage=initial-frontend-warmup
+inventory > "$scratch/pre-warmup.json"
+probe_homepage "$wp"
+inventory > "$scratch/post-warmup.json"
+compare_posts "$scratch/pre-warmup.json" "$scratch/post-warmup.json" initial-warmup
+probe_homepage "$wp"
+inventory > "$scratch/stable-warmup.json"
+compare_posts "$scratch/post-warmup.json" "$scratch/stable-warmup.json" stable-warmup
+echo 'PASS initial frontend baseline stabilized'
 stage=snapshot
 inventory > "$scratch/before.json"
 logical_dump > "$scratch/db.sql"
@@ -215,23 +261,14 @@ docker run -d --name "$wp_restore" --network "$net" \
 test -z "$(docker port "$wp_restore")"
 test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/www/html"}}{{.Name}}{{end}}{{end}}' "$wp_restore")" = "$restorevol"
 test "$(docker network inspect -f '{{.Internal}}' "$net")" = true
-ready=0
-for _ in $(seq 1 30); do
-  if docker exec "$wp_restore" php -r '
-    $ctx = stream_context_create(["http" => ["header" => "Host: example.invalid\r\n", "timeout" => 5, "follow_location" => 0]]);
-    $body = @file_get_contents("http://127.0.0.1/", false, $ctx);
-    if ($body === false || !preg_match("~^HTTP/\S+ 200(?: |$)~", $http_response_header[0] ?? "") ||
-        !str_contains($body, "Synthetic runner probe") || !str_contains($body, "Hello world!")) { exit(1); }
-  ' >/dev/null 2>&1; then
-    ready=1; break
-  fi
-  sleep 2
-done
-test "$ready" = 1
+wp="$wp_restore" inventory > "$scratch/boot-before-http.json"
+compare_posts "$scratch/before.json" "$scratch/boot-before-http.json" restored-before-http
+probe_homepage "$wp_restore"
 echo 'PASS restored WordPress served expected synthetic homepage over internal HTTP'
 wp="$wp_restore" wpcli core is-installed
 wp="$wp_restore" wpcli eval 'if (wp_get_environment_type() !== "local" || is_multisite() || !WP_HTTP_BLOCK_EXTERNAL || !DISABLE_WP_CRON || get_option("blogname") !== "Synthetic runner probe" || !get_user_by("login","probe_admin") || get_user_by("login","probe_rollback_user") || get_option("20i_synthetic_rollback_probe", null) !== null) { exit(1); }'
 wp="$wp_restore" inventory > "$scratch/boot-restored.json"
+compare_posts "$scratch/before.json" "$scratch/boot-restored.json" restored-after-http
 cmp "$scratch/before.json" "$scratch/boot-restored.json"
 echo 'PASS restored WordPress CLI and complete baseline post inventory'
 echo 'SYNTHETIC_RECOVERY_BOOT_PASS_NOT_PROVIDER_ADMISSION'
