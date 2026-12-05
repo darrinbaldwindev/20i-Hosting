@@ -32,7 +32,10 @@ docker() {
       return 0 ;;
     remove)
       if [[ "$mode" == removal-error && "$kind" == container ]]; then return 1; fi
-      if [[ "$mode" != residual || "$kind" != container ]]; then rm -f "$root/$kind"; fi
+      if [[ "$mode" != residual || "$kind" != container ]]; then
+        awk -v id="$3" '$0 != id' "$root/$kind" > "$root/$kind.next"
+        mv "$root/$kind.next" "$root/$kind"
+      fi
       touch "$root/removed-$kind" ;;
   esac
 }
@@ -47,7 +50,13 @@ setup_case() {
 run_case() {
   local expected="$2" rc=0
   setup_case "$1"
-  (trap cleanup EXIT; exit "$expected") > "$root/log" 2>&1 || rc=$?
+  (trap cleanup EXIT
+   trap 'exit 143' TERM
+   if [[ "$mode" == interrupted ]]; then
+     kill -TERM "$BASHPID"
+     exit 99
+   fi
+   exit "$expected") > "$root/log" 2>&1 || rc=$?
   case "$1" in
     healthy|interrupted)
       [[ "$rc" == "$expected" ]]
@@ -55,7 +64,7 @@ run_case() {
     *)
       [[ "$rc" == 1 ]]
       grep -Fxq 'FAIL cleanup' "$root/log"
-      ! grep -Fq 'PASS cleanup:' "$root/log" ;;
+      if grep -Fq 'PASS cleanup:' "$root/log"; then return 1; fi ;;
   esac
   [[ ! -e "$scratch" ]]
   printf 'PASS fault case %s\n' "$1"
