@@ -103,4 +103,16 @@ At Affiliate PR94 exact head `a4b79d9ab4da98e6f318f295d06a31c0762fca81`:
 
 No accepted runtime-only storefront theme/plugin package is presently evidenced by these source records. Before any private WordPress import, Affiliate source owner must supply a separately versioned, exact runtime-only package and member manifest, reconcile whether the frozen 26-item WXR or an approved successor is selected, provide actual XML parser/importer compatibility evidence, and obtain independent source/artifact acceptance. Preserve the existing frozen WXR and source ownership; do not adapt or overwrite it from the Hosting lane.
 
+### Separate private staging requests — no implied approval
+
+[The My20i observation](https://github.com/darrinbaldwindev/Affiliate-Websites/pull/114#issuecomment-7435820082) established that an SCSTAGING entry exists, not that the staged WordPress instance uses it. First obtain only **MATCH / NO MATCH / NOT CHECKED** from the owner comparing `DB_NAME` in `staging_html/wp-config.php` to the My20i SCSTAGING entry. Do not collect config text, credentials or unrelated values. Even MATCH does not clear anonymous denial on all exact staging aliases, the intended runtime, no added cost, fresh staging-files and staging-database rollback, or independent review.
+
+| Separate request | What that request would prove after its exact target and action are independently reviewed and owner-approved | What it would not prove |
+|---|---|---|
+| Administrator-only #114 preview | Test the exact approved two-member package in the private admin interface, the expected preview output and denial to unauthorised users, and restoration of pre-test plugin state/files. Review source and target, confirm no outbound mail/analytics/payments, and record actual WordPress/PHP results. | No editorial WXR import, installed storefront runtime, public rendering or publishing authority. |
+| Frozen 26-item editorial import | Prove the independently checked original WXR and supported importer on the exact isolated target; verify 21 posts plus 5 pages by type and identity, all draft, and actual staging-only DB/files rollback. Preserve the existing runtime-only package prerequisite above. | No activation of the #114 review plugin, product import or approval of a public storefront. |
+| Storefront runtime and release | Require a separate accepted runtime-only theme/plugin package, target smoke and rollback evidence, and an explicit release decision. | None of the preceding review results authorises production or commercial activation. |
+
+Each request stays HOLD. Do not combine them into a single upload or substitute the static HTML for any installed component.
+
 **Disposition unchanged:** static preview and editorial transfer remain internal-only. Actual WordPress import, private target, staging access protection, provider backup/restore and deployment remain **NOT_RUN / HOLD**. No source repo writes, provider mutations, upload, install, publication or spend occurred in this read-only reconciliation.
