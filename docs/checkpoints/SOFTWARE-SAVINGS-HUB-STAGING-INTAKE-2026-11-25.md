@@ -115,4 +115,20 @@ No accepted runtime-only storefront theme/plugin package is presently evidenced 
 
 Each request stays HOLD. Do not combine them into a single upload or substitute the static HTML for any installed component.
 
+### Private ingress evidence form — use after the database match
+
+Keep exact hostnames, provider IDs and timestamps in the private authorised reviewer record. A GitHub receipt should cite a private evidence reference and redacted decision only. Complete this form only as part of an authorised **read-only** observation; it is not permission to add access rules, upload an artifact or test the live site.
+
+- **Target binding:** reviewer ___; exact staging package reference ___; owner DB comparison MATCH / NO MATCH / NOT CHECKED ___; date and timezone ___; list of previously approved staging aliases ___.
+- **One row per approved alias and route.** Start with the exact staging homepage and WordPress REST entry; add only surfaces that the reviewer has already approved for this target. Record the authorised observation in a separate signed-in context, not the anonymous window.
+
+| Approved alias reference | Exact approved route | Anonymous clean context: observed status, final host/path match, verified protection and no staged content | Authorised context: observed status, final host/path match, expected route marker and staging target | Disposition / evidence ref |
+|---|---|---|---|---|
+| ___ | ___ | ___ | ___ | HOLD / ___ |
+
+For the scoped direct protection test, compare the **observed** final path as well as the host on both sides. Require an attributable protection denial (401/403) with no staged content visible in the clean context, and the intended staging route (200) with its target evidence in the authorised context. Noindex, a browser/network error, an unrelated 401, a same-host homepage redirect, an unexplained challenge and a missing/duplicate row are not a pass. Review provider SSO/redirect flows separately; do not test or follow redirects into live. No positive admission from this form alone.
+
+[Route-bound checker and detached tests](https://github.com/darrinbaldwindev/20i-Hosting/issues/7#issuecomment-7445782582) are evidence-handling aids, not target proofs. Independent review must also cover exact approved artifact, no-charge entitlement, runtime/noindex/mail controls and fresh staging-only backups with verified restore before any separately approved write.
+
+
 **Disposition unchanged:** static preview and editorial transfer remain internal-only. Actual WordPress import, private target, staging access protection, provider backup/restore and deployment remain **NOT_RUN / HOLD**. No source repo writes, provider mutations, upload, install, publication or spend occurred in this read-only reconciliation.
