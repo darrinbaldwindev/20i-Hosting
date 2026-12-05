@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'tools/probe-disposable-wordpress.sh'
+      - 'tools/probe-docker-cleanup.sh'
+      - 'tools/test-probe-docker-cleanup.sh'
       - '.github/workflows/disposable-wordpress-probe.yml'
       - 'tools/probe-synthetic-wxr-import.php'
 permissions:
@@ -23,6 +25,9 @@ jobs:
           path: upstream-importer
           persist-credentials: false
       - name: Shell syntax
-        run: bash -n tools/probe-disposable-wordpress.sh
+        run: |
+          for script in tools/probe-disposable-wordpress.sh tools/probe-docker-cleanup.sh tools/test-probe-docker-cleanup.sh; do bash -n "$script"; done
+      - name: Cleanup and port fault regression
+        run: bash tools/test-probe-docker-cleanup.sh
       - name: Synthetic isolated runtime and rollback probe
         run: bash tools/probe-disposable-wordpress.sh

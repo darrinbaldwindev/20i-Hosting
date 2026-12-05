@@ -2,61 +2,43 @@
 # Synthetic runner capability only; no customer data or provider access.
 set -Eeuo pipefail
 umask 077
-tag="20i-probe-$$_$(date +%s)"
+tag="20i-probe-$(python3 -c 'import secrets;print(secrets.token_hex(16))')"
+owner_label="org.20i.synthetic-run=$tag"
 net="$tag-net"; db="$tag-db"; wp="$tag-wp"; wp_restore="$tag-wp-restored"
 dbvol="$tag-dbvol"; wpvol="$tag-wpvol"; restorevol="$tag-restorevol"
 scratch="$(mktemp -d)"
 stage=setup
-cleanup() {
-  local rc=$? failed=0
-  trap - EXIT
-  if (( rc != 0 )); then printf 'FAIL stage=%s exit=%s\n' "$stage" "$rc" >&2; fi
-  for container in "$wp_restore" "$wp" "$db"; do
-    if docker container inspect "$container" >/dev/null 2>&1; then
-      docker rm -f "$container" >/dev/null || failed=1
-    fi
-  done
-  for volume in "$restorevol" "$wpvol" "$dbvol"; do
-    if docker volume inspect "$volume" >/dev/null 2>&1; then
-      docker volume rm "$volume" >/dev/null || failed=1
-    fi
-  done
-  if docker network inspect "$net" >/dev/null 2>&1; then
-    docker network rm "$net" >/dev/null || failed=1
-  fi
-  rm -rf -- "$scratch" || failed=1
-  if (( failed != 0 )); then echo 'FAIL cleanup' >&2; exit 1; fi
-  echo 'PASS cleanup: disposable resources removed'
-  exit "$rc"
-}
+source "$(dirname -- "${BASH_SOURCE[0]}")/probe-docker-cleanup.sh"
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 dbimage='mariadb:11.4@sha256:221c31c85c2243416cd7067326bc803694243bcf1d1edd3e655bee3e3124a476'
 wpimage='wordpress:php8.2-apache@sha256:2786db67508e6571257ecd08b7aab47130f16b4cd7625ccd17abae5574d74114'
 cliimage='wordpress:cli@sha256:a952446de3c7cd9401d75a89c4e73f7123f500d9a3a981a9b72a936b8c390737'
+stage=preflight
+assert_absent
 stage=image-pull
 for image in "$dbimage" "$wpimage" "$cliimage"; do docker pull "$image" >/dev/null; done
 stage=isolated-network
-docker network create --internal "$net" >/dev/null
+docker network create --label "$owner_label" --internal "$net" >/dev/null
 test "$(docker network inspect -f '{{.Internal}}' "$net")" = true
-docker volume create "$dbvol" >/dev/null
-docker volume create "$wpvol" >/dev/null
+docker volume create --label "$owner_label" "$dbvol" >/dev/null
+docker volume create --label "$owner_label" "$wpvol" >/dev/null
 dbpass="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
 rootpass="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
 stage=containers
-docker run -d --name "$db" --network "$net" -v "$dbvol:/var/lib/mysql" \
+docker run -d --label "$owner_label" --name "$db" --network "$net" -v "$dbvol:/var/lib/mysql" \
   -e MARIADB_ROOT_PASSWORD="$rootpass" -e MARIADB_DATABASE=wordpress \
   -e MARIADB_USER=wp -e MARIADB_PASSWORD="$dbpass" "$dbimage" >/dev/null
-docker run -d --name "$wp" --network "$net" -v "$wpvol:/var/www/html" \
+docker run -d --label "$owner_label" --name "$wp" --network "$net" -v "$wpvol:/var/www/html" \
   -e WORDPRESS_DB_HOST="$db:3306" -e WORDPRESS_DB_NAME=wordpress \
   -e WORDPRESS_DB_USER=wp -e WORDPRESS_DB_PASSWORD="$dbpass" \
   -e WORDPRESS_CONFIG_EXTRA="define('WP_ENVIRONMENT_TYPE','local'); define('DISABLE_WP_CRON',true); define('WP_HTTP_BLOCK_EXTERNAL',true);" \
   "$wpimage" >/dev/null
-test -z "$(docker port "$wp")"
-test -z "$(docker port "$db")"
+assert_no_ports "$wp"
+assert_no_ports "$db"
 wpcli() {
-  docker run --rm --network "$net" --volumes-from "$wp" \
+  docker run --rm --label "$owner_label" --network "$net" --volumes-from "$wp" \
     -e WORDPRESS_DB_HOST="$db:3306" -e WORDPRESS_DB_NAME=wordpress \
     -e WORDPRESS_DB_USER=wp -e WORDPRESS_DB_PASSWORD="$dbpass" \
     -e WORDPRESS_CONFIG_EXTRA="define('WP_ENVIRONMENT_TYPE','local'); define('DISABLE_WP_CRON',true); define('WP_HTTP_BLOCK_EXTERNAL',true);" \
@@ -233,18 +215,18 @@ if cmp -s "$scratch/files-before.tar" "$scratch/files-mutated.tar"; then
 fi
 echo 'PASS synthetic filesystem mutations verified'
 stage=filesystem-restore
-docker volume create "$restorevol" >/dev/null
-docker run --rm -i --network none --entrypoint tar \
+docker volume create --label "$owner_label" "$restorevol" >/dev/null
+docker run --rm --label "$owner_label" -i --network none --entrypoint tar \
   --mount "type=volume,source=$restorevol,target=/var/www/html,volume-nocopy" \
   "$wpimage" --numeric-owner -xpf - -C /var/www/html < "$scratch/files-before.tar"
-docker run --rm --network none --entrypoint tar \
+docker run --rm --label "$owner_label" --network none --entrypoint tar \
   --mount "type=volume,source=$restorevol,target=/var/www/html,volume-nocopy" \
   "$wpimage" --sort=name --numeric-owner --format=gnu -cf - -C /var/www/html . > "$scratch/files-restored.tar"
 if ! cmp -s "$scratch/files-before.tar" "$scratch/files-restored.tar"; then
   echo 'FAIL restored clean volume differs from baseline archive' >&2
   exit 1
 fi
-docker run --rm --network none --entrypoint sh \
+docker run --rm --label "$owner_label" --network none --entrypoint sh \
   --mount "type=volume,source=$restorevol,target=/var/www/html,volume-nocopy" \
   "$wpimage" -c 'test "$(cat /var/www/html/.20i-rollback-probe/marker)" = baseline && test ! -e /var/www/html/.20i-rollback-probe/extra'
 echo 'PASS complete synthetic WordPress filesystem archive restored into clean volume'
@@ -254,13 +236,13 @@ echo 'PASS complete synthetic WordPress filesystem archive restored into clean v
 stage=restored-boot
 docker stop "$wp" >/dev/null
 test "$(docker inspect -f '{{.State.Running}}' "$wp")" = false
-docker run -d --name "$wp_restore" --network "$net" \
+docker run -d --label "$owner_label" --name "$wp_restore" --network "$net" \
   --mount "type=volume,source=$restorevol,target=/var/www/html,volume-nocopy" \
   -e WORDPRESS_DB_HOST="$db:3306" -e WORDPRESS_DB_NAME=wordpress \
   -e WORDPRESS_DB_USER=wp -e WORDPRESS_DB_PASSWORD="$dbpass" \
   -e WORDPRESS_CONFIG_EXTRA="define('WP_ENVIRONMENT_TYPE','local'); define('DISABLE_WP_CRON',true); define('WP_HTTP_BLOCK_EXTERNAL',true);" \
   "$wpimage" >/dev/null
-test -z "$(docker port "$wp_restore")"
+assert_no_ports "$wp_restore"
 test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/www/html"}}{{.Name}}{{end}}{{end}}' "$wp_restore")" = "$restorevol"
 test "$(docker network inspect -f '{{.Internal}}' "$net")" = true
 wp="$wp_restore" inventory > "$scratch/boot-before-http.json"
