@@ -114,7 +114,7 @@ assert_database_restored() {
   echo 'PASS complete logical database snapshot restored'
 }
 # Warm the synthetic default theme before snapshotting: the first real
-# frontend request can materialize core-managed theme records.
+# frontend request can materialize a core-managed navigation record.
 probe_homepage() {
   ready=0
   for _ in $(seq 1 30); do
@@ -145,7 +145,9 @@ print("POST_DIFF", sys.argv[3], json.dumps({
     "removed": removed, "changed_fields": changed}, sort_keys=True))
 if sys.argv[3] == "initial-warmup":
     assert not removed and not changed
-    assert all(after[i]["post_type"] == "wp_global_styles" for i in added)
+    assert len(added) == 1
+    assert after[added[0]]["post_type"] == "wp_navigation"
+    assert after[added[0]]["post_status"] == "publish"
 else:
     assert not added and not removed and not changed
 PY
