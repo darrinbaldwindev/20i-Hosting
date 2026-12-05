@@ -78,3 +78,28 @@ This section adds public provider documentation, not a new account observation o
 The [Managed WordPress Hosting management guide](https://docs.20i.com/managed-wordpress-hosting/managed-wordpress-hosting-manage-hosting) lists **Password Protection** under Security and describes it as creating password-protected directories for a website. This establishes that the product family documents a directory-protection control; it does **not** establish that the control can be applied to `staging_html`, covers the staging subdomain and any StackStaging alias, or is already enabled on the intended package.
 
 20i's [401 guidance](https://docs.20i.com/web-hosting/fix-a-4xx-error) explains that a 401 may result from password requirements in `.htaccess`/`.htpasswd` **or** from StackProtect bot filtering. Therefore, a single 401 response is not sufficient proof of password protection. For the exact stage, independently verify the expected authentication challenge, unauthenticated denial and authorised access; confirm the protection rule's path and hostname scope in My20i. Do not create or alter the rule until the exact target and rollback are admitted.
+
+
+## Software Savings Hub source-candidate reconciliation — 5 Dec 2026
+
+This read-only cross-check supersedes the older PR88-only source snapshot above for current candidate status. It does not transfer source ownership or admit an import.
+
+### Current offline preview candidate
+
+Affiliate issue #49 records the AU-refreshed successor branch `cub/ssh-au-refresh-20261205`, exact head `e6775c2197fde3e9f0495e8c7de8f099bd84d6a2` ([source-owner receipt](https://github.com/darrinbaldwindev/Affiliate-Websites/issues/49#issuecomment-7434469488)). The exact artifact path `research/affiliate-hub/software-savings-hub/adoption/construction-20261205/site-preview.html` was read at that head: blob `dcc765faa90e2db4bb4ffb5cf3e3b95b9fd05d21`, 265,898 UTF-8 bytes. The recorded candidate has 27 article identities, six categories, five trust drafts, 108 routes, 124 unique IDs and 448 local anchors. Its static HTML includes `noindex,nofollow`, CSP `connect-src 'none'`, no external requests and no outbound links. The 19/19 browser receipt belongs to its predecessor; browser rerun on this AU-updated successor is explicitly **NOT_RUN**.
+
+**This is a static preview artifact, not a WordPress theme, plugin bundle or installation package.** Do not upload it as a storefront.
+
+### Frozen editorial WXR and administrator-review plugin
+
+At Affiliate PR94 exact head `a4b79d9ab4da98e6f318f295d06a31c0762fca81`:
+
+- `expanded-editorial-drafts.xml` is the 26-record WXR source, blob `056c16e6c4dae951ddfdd69ae0234fa6a0d66dc8`, 43,885 bytes. Its channel describes internal editorial transfer, not installation or publication. The transfer receipt `24761d835d168df7fe1636b9fba9081adfe249ab` says `INTERNAL_ONLY`, publication/commercial approval false, 21 posts + 5 pages, XML parser **NOT_RUN**, WordPress importer **NOT_RUN**.
+- The separate additive WXR delta is eight additions, blob `2ca29eff09229e743b7ef1df0293d3941a9a44b9`; do not silently combine it with the frozen 26-record transfer.
+- `wp-private-review/README.md` explicitly says the two-file PHP plugin is administrator-only and **not** a storefront theme, public publishing mechanism or WXR importer. Its package manifest blob `069316c68aeed5d310464d310bafb0022e05ce9f` records `HOLD_NATIVE_AND_TARGET_ACCEPTANCE`, `installationApproved=false`, PHP lint / WordPress / browser **NOT_RUN**, and `zip=NOT_BUILT`. A separate Base64 transport receipt exists, but records native ZIP, WordPress and browser verification **NOT_RUN**; it does not convert the plugin into a storefront package.
+
+### Hosting consequence
+
+No accepted runtime-only storefront theme/plugin package is presently evidenced by these source records. Before any private WordPress import, Affiliate source owner must supply a separately versioned, exact runtime-only package and member manifest, reconcile whether the frozen 26-item WXR or an approved successor is selected, provide actual XML parser/importer compatibility evidence, and obtain independent source/artifact acceptance. Preserve the existing frozen WXR and source ownership; do not adapt or overwrite it from the Hosting lane.
+
+**Disposition unchanged:** static preview and editorial transfer remain internal-only. Actual WordPress import, private target, staging access protection, provider backup/restore and deployment remain **NOT_RUN / HOLD**. No source repo writes, provider mutations, upload, install, publication or spend occurred in this read-only reconciliation.
