@@ -71,3 +71,10 @@ This section adds public provider documentation, not a new account observation o
 6. The prior 22 Nov observation of separate Password Protection controls does not prove that protection covers the staging URL. Require a direct unauthenticated access test or provider-confirmed scope for the exact target before importing any private artifact.
 
 **Current disposition unchanged:** documentation improves the target-selection procedure only. Authenticated current inventory, exact package identity, staging isolation, access control, zero-additional-charge proof, fresh backup/restore, source custody and independent acceptance remain outstanding. No staging site, package, DNS, password protection, upload or live setting was created or changed.
+
+
+### Access-control feature scope — additional documentation check
+
+The [Managed WordPress Hosting management guide](https://docs.20i.com/managed-wordpress-hosting/managed-wordpress-hosting-manage-hosting) lists **Password Protection** under Security and describes it as creating password-protected directories for a website. This establishes that the product family documents a directory-protection control; it does **not** establish that the control can be applied to `staging_html`, covers the staging subdomain and any StackStaging alias, or is already enabled on the intended package.
+
+20i's [401 guidance](https://docs.20i.com/web-hosting/fix-a-4xx-error) explains that a 401 may result from password requirements in `.htaccess`/`.htpasswd` **or** from StackProtect bot filtering. Therefore, a single 401 response is not sufficient proof of password protection. For the exact stage, independently verify the expected authentication challenge, unauthenticated denial and authorised access; confirm the protection rule's path and hostname scope in My20i. Do not create or alter the rule until the exact target and rollback are admitted.
