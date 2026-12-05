@@ -50,3 +50,24 @@ Return a single nonsecret receipt: workload/profile ID, repository and full sour
 5. After independent staging acceptance, consider the next affiliate site; no bulk provisioning or production release. All seven sites remain in scope. The existing Headless GarageAndGrid pilot proposal is a separate workstream.
 
 Browser list_tabs returned originating-browser-context access error in this CUB2 cycle; no current live My20i evidence was obtained. [Dated provider receipt](https://github.com/darrinbaldwindev/20i-Hosting/issues/15#issuecomment-7077887994) remains valid only for its observation. [READY_TO_UPLOAD_20I contract](../contracts/READY_TO_UPLOAD_20I.md) remains governing; PR16/18 offline validators are draft and independently unaccepted. No source-owner action, new worker dispatch, hosting changes, purchases, uploads, DNS, production, public release or merchant activation occurred. **READY_TO_UPLOAD_20I = BLOCKED.**
+
+
+## Current 20i staging mechanics — documentation readback (5 Dec 2026)
+
+This section adds public provider documentation, not a new account observation or staging admission.
+
+- [Managed WordPress staging](https://docs.20i.com/managed-wordpress-hosting/managed-wordpress-hosting-staging) documents two clone types: **Install Default WordPress** (fresh staging install) and **Clone live into Staging** (copy of the live site). It describes staging as a safe/private environment, with staged files in `staging_html`, a separate `SCSTAGING` database, and a `.staging` site/home URL. Its documented **Clone into Live** action explicitly overwrites the live website data after a confirmation checkbox.
+- [Standard WordPress staging](https://docs.20i.com/wordpress-support/wordpress-staging) applies to packages on the WordPress-optimised platform. It documents a separate staging subdomain, `staging_html` directory and `SCSTAGING` database.
+- [Staging vs. StackStaging temporary URL](https://docs.20i.com/wordpress-support/difference-between-staging-site-stackstaging) says a staging site is a separate copy, while a `domain-com.stackstaging.com` temporary URL reflects the live package and is not a development staging environment. A staging site may itself use a temporary URL where DNS is not hosted by 20i; URL appearance alone is not proof of isolation.
+- [Reseller package cloning](https://docs.20i.com/reseller-hosting/how-can-i-use-20is-package-cloning-tool-to-improve-my-work-flow) says the package-cloning tool is included free with a Reseller Hosting account. The [clone procedure](https://docs.20i.com/reseller-hosting/clone-hosting-package) separately creates a destination hosting package and notes a 5 GB source-package limit. The free cloning feature is **not** proof that an additional destination package, capacity, region or recurring hosting entitlement is free or available.
+
+### Consequences for this intake
+
+1. The 22 Nov account observation that one existing Autoscaling WordPress package exposed WordPress Tools → Staging is historical account evidence only. The exact product-family eligibility and present target identity must be re-read from the authenticated account before use; do not infer Managed WordPress entitlement from the menu label.
+2. Provider documentation describes separate files/database for staging, but does not establish the exact package's anonymous-access denial, password-protection scope, DNS/SSL state, or whether the staged site is reachable without authentication. Verify access controls on the exact staging URL and target; noindex is not access control.
+3. If the existing package is confirmed eligible and a staging action is separately admitted, the least-risk candidate for a new site is **Install Default WordPress**, not **Clone live into Staging**, because no live site content needs to be copied. This is a proposal only; no staging creation was attempted.
+4. Keep **Clone into Live** prohibited. It is a destructive live overwrite, not a routine staging step.
+5. Do not create a new hosting package or run package cloning until account-specific remaining entitlement, destination package cost, location and recurring charge are explicitly verified. The generic free-cloning statement is insufficient.
+6. The prior 22 Nov observation of separate Password Protection controls does not prove that protection covers the staging URL. Require a direct unauthenticated access test or provider-confirmed scope for the exact target before importing any private artifact.
+
+**Current disposition unchanged:** documentation improves the target-selection procedure only. Authenticated current inventory, exact package identity, staging isolation, access control, zero-additional-charge proof, fresh backup/restore, source custody and independent acceptance remain outstanding. No staging site, package, DNS, password protection, upload or live setting was created or changed.
