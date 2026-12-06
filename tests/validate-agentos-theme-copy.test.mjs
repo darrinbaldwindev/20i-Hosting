@@ -200,3 +200,56 @@ test('RED: thousands of repeated claims produce bounded diagnostics and explicit
   assert.equal(r.upload_authorized, false);
   assert.equal(r.publish_authorized, false);
 }));
+
+/* Synthetic fault injection in a separate Node process; never use a real theme. */
+function replacedDirectory(mode) {
+  return fixture(dir => {
+    const scratch = mkdtempSync(join(tmpdir(), '20i-dir-substitute-'));
+    try {
+      const target = join(dir, 'assets');
+      const moved = join(scratch, 'original');
+      const replacement = join(scratch, 'replacement');
+      mkdirSync(target);
+      mkdirSync(replacement);
+      writeFileSync(join(target, 'old.css'), '/* original */');
+      writeFileSync(join(replacement, 'new.css'), '/* replacement */');
+      const preload = join(scratch, 'fault.cjs');
+      writeFileSync(preload, `
+const fs = require('node:fs');
+const { syncBuiltinESMExports } = require('node:module');
+const original = fs.readdirSync;
+let injected = false;
+fs.readdirSync = function(path, ...args) {
+  if (!injected && path === process.env.SCAN_FAULT_TARGET) {
+    injected = true;
+    fs.renameSync(path, process.env.SCAN_FAULT_MOVED);
+    if (process.env.SCAN_FAULT_MODE === 'symlink') {
+      fs.symlinkSync(process.env.SCAN_FAULT_REPLACEMENT, path, 'dir');
+    } else {
+      fs.renameSync(process.env.SCAN_FAULT_REPLACEMENT, path);
+    }
+    process.stderr.write('SYNTHETIC_DIRECTORY_REPLACED\\n');
+  }
+  return original.call(this, path, ...args);
+};
+syncBuiltinESMExports();
+`);
+      const p = spawnSync(process.execPath, ['--require', preload, script, dir], {
+        encoding: 'utf8',
+        env: { ...process.env, SCAN_FAULT_TARGET: target, SCAN_FAULT_MOVED: moved,
+          SCAN_FAULT_REPLACEMENT: replacement, SCAN_FAULT_MODE: mode }
+      });
+      assert.match(p.stderr, /SYNTHETIC_DIRECTORY_REPLACED/);
+      const r = JSON.parse(p.stdout);
+      assert.equal(p.status, 2, JSON.stringify(r));
+      assert.equal(r.result, 'BLOCKED');
+      assert(r.errors.includes('SOURCE_DIRECTORY_CHANGED_DURING_SCAN:assets'), JSON.stringify(r));
+      assert.equal(r.upload_authorized, false);
+      assert.equal(r.publish_authorized, false);
+    } finally {
+      rmSync(scratch, {recursive: true, force: true});
+    }
+  });
+}
+test('queued regular directory substitution must block', () => replacedDirectory('regular'));
+test('queued directory replaced with symlink must block', {skip: process.platform === 'win32'}, () => replacedDirectory('symlink'));
