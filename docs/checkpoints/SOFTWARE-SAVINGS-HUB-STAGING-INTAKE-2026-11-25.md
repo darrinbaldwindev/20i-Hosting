@@ -131,6 +131,20 @@ For the scoped direct protection test, compare the **observed** final path as we
 [Route-bound checker and detached tests](https://github.com/darrinbaldwindev/20i-Hosting/issues/7#issuecomment-7445782582) are evidence-handling aids, not target proofs. Independent review must also cover exact approved artifact, no-charge entitlement, runtime/noindex/mail controls and fresh staging-only backups with verified restore before any separately approved write.
 
 
+### Pre-first-request staging isolation: jobs and outbound actions
+
+After the staging database match, but **before the first WordPress page load, sign-in, importer or cron invocation**, have the authorised operator and reviewer check both job triggers and outbound transports. This is an evidence requirement, not permission to change anything. Where inspection would itself boot WordPress, hold until the reviewer admits a method that cannot run cloned jobs or send externally.
+
+| Layer | Record for the exact staging target | HOLD if |
+| --- | --- | --- |
+| WordPress background execution | Page-triggered WP-Cron state; scheduled events and plugin-owned queues that could run in the proposed window, including mail, payment and webhook jobs. Use a non-executing inventory. | A relevant queue or trigger is unknown, active without isolation, or indistinguishable from live. |
+| Provider background execution | My20i package Scheduled Tasks: check any staging-targeted URL, directory, CLI or task-output mail route. Record classification and evidence references only; do not copy full commands or credentials. | Any staging task or target cannot be attributed or contained. Leave live schedules untouched. |
+| External side effects | Staging-only evidence that WordPress mail, any direct mail/SMTP provider, webhooks, payment endpoints, analytics exports and other configured integrations cannot deliver outside the agreed boundary. Where approved, use a synthetic destination and verify suppression in a bounded window, never a real recipient, payment or webhook destination. | Scope is unknown or the only proof is a setting, empty UI, or unchecked application-layer hook. |
+
+[WordPress documents](https://developer.wordpress.org/plugins/cron/hooking-wp-cron-into-the-system-task-scheduler/) that avoiding page-triggered WP-Cron is compatible with a separately scheduled runner. [20i documents](https://docs.20i.com/reseller-hosting/set-up-cron-job) package-level tasks and optional task-output email. The [WordPress mail hook](https://developer.wordpress.org/reference/hooks/pre_wp_mail/) short-circuits the WordPress mail function, not independently configured transports. These references explain why neither a single flag nor a mail hook is sufficient evidence for this target.
+
+Record: exact staging target receipt, allowed check window, operator and reviewer, each of the three layer dispositions, and redacted evidence references. Missing evidence is **HOLD**. No changes or test send are authorised here. Provider-side and WordPress-side control evidence remains **NOT RUN**.
+
 ### Staging rollback: prove effective access, not only a matching archive
 
 [Disposable probe #21](https://github.com/darrinbaldwindev/20i-Hosting/pull/21) at `4617abaa397777c57cdc44a3ef77dff8bc58e4c3` restored a GNU-format tar of synthetic files to a clean volume, compared the archived bytes, restored the logical test DB and served the expected page in its isolated environment. The [exact hosted job](https://github.com/darrinbaldwindev/20i-Hosting/actions/runs/47459295240/job/145480561989) confirms those results. The tar calls did not request ACL or extended-attribute preservation; [GNU tar documents](https://www.gnu.org/software/tar/manual/html_section/create-options.html) these as separate capabilities. Matching tar bytes therefore cannot show preservation of metadata that was never captured. Do not infer any My20i restore, ownership, permissions, ingress or access-control coverage from this synthetic result.
