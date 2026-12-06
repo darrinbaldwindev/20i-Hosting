@@ -40,8 +40,10 @@ export function auditTheme(sourceDir) {
     return blocked(['SOURCE_DIRECTORY_REQUIRED']);
   }
   const root = resolve(sourceDir);
+  let rootInfo;
   try {
-    if (!lstatSync(root).isDirectory()) return blocked(['SOURCE_DIRECTORY_INVALID']);
+    rootInfo = lstatSync(root, {bigint: true});
+    if (!rootInfo.isDirectory()) return blocked(['SOURCE_DIRECTORY_INVALID']);
   } catch { return blocked(['SOURCE_DIRECTORY_UNREADABLE']); }
 
   const errors = [];
@@ -98,13 +100,36 @@ export function auditTheme(sourceDir) {
     finally { if (fd !== undefined) closeSync(fd); }
   }
 
+  // Portable path checks detect observed substitutions, not an adversarial
+  // swap-and-restore race. The caller still needs an immutable source tree
+  // and trusted ancestor paths for the entire scan.
+  const directoryPins = new Map([[root, rootInfo]]);
+  function verifyDirectory(dir) {
+    const pinned = directoryPins.get(dir);
+    const name = relative(root, dir).split(sep).join('/') || '.';
+    let current;
+    try { current = lstatSync(dir, {bigint: true}); } catch {}
+    if (!pinned || !current || !current.isDirectory() ||
+        current.dev !== pinned.dev || current.ino !== pinned.ino ||
+        current.mtimeNs !== pinned.mtimeNs || current.ctimeNs !== pinned.ctimeNs) {
+      throw new Error('SOURCE_DIRECTORY_CHANGED_DURING_SCAN:' + name);
+    }
+  }
+  function verifyChain(chain) {
+    // Check the nearest directory first for a specific substitution diagnostic.
+    for (let i = chain.length - 1; i >= 0; i--) verifyDirectory(chain[i]);
+  }
   function scan() {
     // Count directories as well as files; avoid recursive stack growth.
-    const pending = [{dir: root, depth: 0}];
+    const pending = [{dir: root, depth: 0, chain: [root]}];
     let entriesSeen = 0;
     while (pending.length) {
-      const {dir, depth} = pending.pop();
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const {dir, depth, chain} = pending.pop();
+      verifyChain(chain);
+      const entries = readdirSync(dir, { withFileTypes: true });
+      verifyChain(chain);
+      for (const entry of entries) {
+        verifyChain(chain);
         if (++entriesSeen > MAX_ENTRIES) throw new Error('SOURCE_ENTRY_LIMIT_EXCEEDED');
         const path = join(dir, entry.name);
         const name = relative(root, path).split(sep).join('/');
@@ -116,7 +141,13 @@ export function auditTheme(sourceDir) {
         if (entry.isDirectory()) {
           if (!info.isDirectory()) { recordError('SOURCE_CHANGED_DURING_SCAN:' + name); continue; }
           if (depth >= MAX_DEPTH) throw new Error('SOURCE_DEPTH_LIMIT_EXCEEDED');
-          pending.push({dir: path, depth: depth + 1});
+          const pin = lstatSync(path, {bigint: true});
+          if (!pin.isDirectory() || Number(pin.dev) !== info.dev || Number(pin.ino) !== info.ino) {
+            recordError('SOURCE_CHANGED_DURING_SCAN:' + name);
+            continue;
+          }
+          directoryPins.set(path, pin);
+          pending.push({dir: path, depth: depth + 1, chain: [...chain, path]});
           continue;
         }
         if (!entry.isFile() || !info.isFile()) {
@@ -125,7 +156,9 @@ export function auditTheme(sourceDir) {
         }
         checked.push(name);
         if (!TEXT_SUFFIX.test(name)) continue;
+        verifyChain(chain);
         const source = readCheckedText(path, name, info);
+        verifyChain(chain);
         if (source === null) continue;
         const lines = source.split(/\r?\n/);
         for (let i = 0; i < lines.length; i++) {
@@ -134,11 +167,14 @@ export function auditTheme(sourceDir) {
           }
         }
       }
+      verifyChain(chain);
     }
+    for (const dir of directoryPins.keys()) verifyDirectory(dir);
   }
   try { scan(); }
   catch (error) {
-    recordError(['SOURCE_ENTRY_LIMIT_EXCEEDED','SOURCE_DEPTH_LIMIT_EXCEEDED'].includes(error.message)
+    recordError(['SOURCE_ENTRY_LIMIT_EXCEEDED','SOURCE_DEPTH_LIMIT_EXCEEDED'].includes(error.message) ||
+      error.message.startsWith('SOURCE_DIRECTORY_CHANGED_DURING_SCAN:')
       ? error.message : 'SOURCE_SCAN_UNREADABLE');
   }
 
