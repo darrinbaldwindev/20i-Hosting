@@ -233,5 +233,73 @@ class ExpandedIntake(unittest.TestCase):
                          ["SITE_TITLE_MISMATCH"])
 
 
+    def invoke_expanded(self, data, *, synthetic_pins=False, pages=5, posts=21,
+                        digest=None, blob_override=None, missing=False):
+        # No production pin override, environment switch, or private source.
+        # The success seam lives exclusively in this synthetic test subprocess.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "PRIVATE-SYNTHETIC-EXPANDED.xml"
+            if not missing:
+                path.write_bytes(data)
+            script = Path(checker.__file__).resolve()
+            actual_digest = hashlib.sha256(data).hexdigest()
+            blob = hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + bytes([0]) + data,
+                                usedforsecurity=False).hexdigest()
+            args = [str(path), "--sha256", digest or actual_digest,
+                    "--pages", str(pages), "--posts", str(posts),
+                    "--expanded-clean-target"]
+            if synthetic_pins:
+                wrapper = (
+                    "import sys; sys.path.insert(0, sys.argv[1]); "
+                    "import check_ssh_wxr_intake as c; "
+                    "c.EXPANDED_SHA256 = sys.argv[2]; c.EXPANDED_BLOB = sys.argv[3]; "
+                    "sys.argv = [c.__file__, *sys.argv[4:]]; raise SystemExit(c.main())"
+                )
+                command = [sys.executable, "-c", wrapper, str(script.parent),
+                           actual_digest, blob_override or blob, *args]
+            else:
+                command = [sys.executable, str(script), *args]
+            p = subprocess.run(command, capture_output=True, text=True, timeout=10)
+            self.assertEqual(p.stderr, "")
+            self.assertNotIn("PRIVATE-SYNTHETIC", p.stdout + p.stderr)
+            import json
+            return p.returncode, json.loads(p.stdout)
+
+    def test_expanded_cli_real_production_pins_reject_synthetic(self):
+        self.assertEqual(self.invoke_expanded(encode(self.fixture())),
+                         (2, {"result": "BLOCKED", "errors": ["EXPANDED_HASH_MISMATCH"],
+                              "upload_authorized": False}))
+
+    def test_expanded_cli_wrong_counts_and_unreadable(self):
+        data = encode(self.fixture())
+        for options, code in (({"pages": 4}, "EXPANDED_COUNTS_REQUIRED"),
+                              ({"missing": True}, "INPUT_UNREADABLE"),
+                              ({"digest": "invalid"}, "EXPECTED_HASH_INVALID")):
+            with self.subTest(code=code):
+                self.assertEqual(self.invoke_expanded(data, **options),
+                                 (2, {"result": "BLOCKED", "errors": [code],
+                                      "upload_authorized": False}))
+
+    def test_expanded_cli_synthetic_success_wire_contract(self):
+        self.assertEqual(self.invoke_expanded(encode(self.fixture()), synthetic_pins=True),
+                         (0, {"result": "STRUCTURAL_CHECK_ONLY_NOT_AUTHORIZED",
+                              "errors": [], "pages": 5, "posts": 21,
+                              "upload_authorized": False,
+                              "profile": "EXPANDED_CLEAN_TARGET_OFFLINE_ONLY",
+                              "target_inventory_verified": False, "rollback_verified": False}))
+
+    def test_expanded_cli_synthetic_pin_and_content_fail_closed(self):
+        root = self.fixture()
+        root.find("channel/item/"+CONTENT+"encoded").text = "<script>PRIVATE-SYNTHETIC</script>"
+        for data, options, code in (
+            (encode(self.fixture()), {"blob_override": "0"*40}, "EXPANDED_BLOB_MISMATCH"),
+            (encode(root), {}, "CONTENT_TAG_FORBIDDEN"),
+        ):
+            with self.subTest(code=code):
+                self.assertEqual(self.invoke_expanded(data, synthetic_pins=True, **options),
+                                 (2, {"result": "BLOCKED", "errors": [code],
+                                      "upload_authorized": False}))
+
+
 if __name__ == "__main__":
     unittest.main()
