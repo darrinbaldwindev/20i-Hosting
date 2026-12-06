@@ -1,6 +1,8 @@
 # Software Savings Hub — P0 20i intake checkpoint
 
-**25 November 2026 Brisbane | REVIEW ONLY | BLOCKED / NO UPLOAD.**
+**25 November 2026 Brisbane | Decision update: 7 December 2026 Brisbane | REVIEW ONLY | BLOCKED / NO UPLOAD.**
+
+**Start here:** The owner-reported staging database match has been recorded. Do not request the same comparison again unless the target or evidence changes. The nominated one-draft Dealify rehearsal is a separate disposable-runner decision in [issue #7](https://github.com/darrinbaldwindev/20i-Hosting/issues/7#issuecomment-7458152392). It is not an admitted import, a My20i stage, or approval to install a package. Follow the [disposable rehearsal versus hosted staging decision](#6-december-follow-on-decision--separate-disposable-rehearsal-from-hosted-staging) below.
 
 This is a 20i-side intake and acceptance specification, not application source, a package build, a new merchant registry, an independent reviewer decision, a provider action, or an allocation. Affiliate source ownership remains unchanged. The owner prioritised Software Savings Hub in [Affiliate #49](https://github.com/darrinbaldwindev/Affiliate-Websites/issues/49#issuecomment-7154763181). The existing [Work claim](https://github.com/darrinbaldwindev/Affiliate-Websites/issues/49#issuecomment-7154586771) remains protected until its source owner records release; no source/build/package work is duplicated here.
 
@@ -105,7 +107,7 @@ No accepted runtime-only storefront theme/plugin package is presently evidenced 
 
 ### Separate private staging requests — no implied approval
 
-[The My20i observation](https://github.com/darrinbaldwindev/Affiliate-Websites/pull/114#issuecomment-7435820082) established that an SCSTAGING entry exists, not that the staged WordPress instance uses it. First obtain only **MATCH / NO MATCH / NOT CHECKED** from the owner comparing `DB_NAME` in `staging_html/wp-config.php` to the My20i SCSTAGING entry. Do not collect config text, credentials or unrelated values. Even MATCH does not clear anonymous denial on all exact staging aliases, the intended runtime, no added cost, fresh staging-files and staging-database rollback, or independent review.
+[The My20i observation](https://github.com/darrinbaldwindev/Affiliate-Websites/pull/114#issuecomment-7435820082) established that an SCSTAGING entry exists, not that the staged WordPress instance uses it. That historical observation was superseded for the existing nominated target by the [owner-reported MATCH](https://github.com/darrinbaldwindev/20i-Hosting/issues/7#issuecomment-7450690726). Do not repeat it unless the target or evidence changes. If a new binding is required, record only **MATCH / NO MATCH / NOT CHECKED**; do not collect config text, credentials or unrelated values. Even MATCH does not clear anonymous denial on all exact staging aliases, the intended runtime, no added cost, fresh staging-files and staging-database rollback, or independent review.
 
 | Separate request | What that request would prove after its exact target and action are independently reviewed and owner-approved | What it would not prove |
 |---|---|---|
@@ -152,7 +154,9 @@ Record: exact staging target receipt, allowed check window, operator and reviewe
 
 Before a separately authorised My20i write, record target-bound backup/restore evidence for the **staging directory** and the **verified staging database** separately. In the private reviewer record, compare required pre-test versus restored account/service access, owner/group/modes where exposed, and effective staging-only protection. For any provider ACLs, extended attributes or external protection controls that matter, record whether the provider restore actually restores them, a separate verified reapplication exists, or attributable provider evidence shows they are not in scope. Missing applicable evidence is HOLD, not PASS. Recheck the same approved anonymous and authorised routes after the restore. Keep both the live directory and live database outside the restore scope; do not upload private backup contents or credentials to GitHub.
 
-### Optional single editorial draft — separate review item, not selected for import
+### Optional analytics buyer guide — separate review item, not selected for import
+
+This analytics draft is not the one-draft Dealify candidate referenced in [the later rehearsal nomination](https://github.com/darrinbaldwindev/20i-Hosting/issues/7#issuecomment-7458152392). Do not substitute one for the other or treat either as approved.
 
 Affiliate [draft artifact](https://github.com/darrinbaldwindev/Affiliate-Websites/pull/114#issuecomment-7447637243) and [native XML preflight](https://github.com/darrinbaldwindev/Affiliate-Websites/pull/114#issuecomment-7447656993) cover one unpublished software analytics buyer guide. Exact detached WXR is 5,042 bytes, SHA-256 `b1c9276e87f53c101d8bf20aebc9fcf10f98d69d2450753a3e2d410947cfb620`, slug `internal-ssh-github-analytics-tool-buyer-guide`, source ID `4911430`, type `post`, status `draft`, commercial gate closed. It is **not** the frozen 26-item WXR and is **not** a member of the administrator-preview plugin. Do not append it to either or treat structural parsing/no source-title collision as target or runtime proof.
 
