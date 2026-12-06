@@ -31,7 +31,7 @@ Slug uniqueness is not legal-entity deduplication or merchant acceptance. The 57
 | WXR content | SOURCE_ONLY | Independent verifier checks actual XML bytes/hash, exact draft counts and site binding against accepted source; no imported products, live CTAs, scripts, tracking, or unreviewed HTML |
 | Compatibility | UNKNOWN | Verify required WP/PHP/extensions/importer/version against exact intended 20i target |
 | Provider identity/entitlement | DATED_OBSERVATION_ONLY | Existing #15 recorded three Singapore packages on 22 Nov; reverify target, capacity and cost without mutation |
-| Private ingress | UNKNOWN | Observe exact target access protection; authenticate via existing owner-authorised path; noindex alone is not access control |
+| Private ingress | UNKNOWN | Before any WordPress contact require signed-off [pre-first-request staging isolation](#pre-first-request-staging-isolation-jobs-and-outbound-actions); then observe exact target access protection through the owner-authorised path. Noindex alone is not access control |
 | Backup/rollback | UNKNOWN | Fresh files + DB backup, integrity, custody and restore rehearsal before separately authorised mutation |
 | Independent source/artifact/target review | PENDING | Separate verifier records exact identities and PASS/REPAIR/HOLD |
 | Upload authority | FALSE | Separate owner approval of exact artifact, isolated target, scope, rollback and cost |
@@ -44,7 +44,7 @@ Return a single nonsecret receipt: workload/profile ID, repository and full sour
 ## Provider-side pilot sequence (proposal only)
 
 1. First accept the exact integrated artifact and independent source/member evidence. Do not wait on unrelated sites or duplicate Work.
-2. Confirm an existing, isolated and owner-approved target with actual remaining entitlement, no incremental cost or separately approved exact charge, private access, PHP/WP/DB compatibility and current rollback plan. Never infer 22 unused slots from the Reseller 25 name and three observed packages.
+2. Confirm an existing, isolated and owner-approved target with actual remaining entitlement and no incremental cost or separately approved exact charge. Never infer 22 unused slots from the Reseller 25 name and three observed packages. Authorised read-only provider-panel inspection may establish package/DB binding or containment evidence only if it cannot trigger WordPress. After the staging DB MATCH and **before any request that could reach staging PHP or boot WordPress**, obtain authorised operator and reviewer sign-off for all three [pre-first-request staging isolation](#pre-first-request-staging-isolation-jobs-and-outbound-actions) layers: WordPress jobs, provider Scheduled Tasks, and outbound actions. Unknown or missing evidence means HOLD and no WordPress contact. Only then use the separately authorised private ingress form and verify PHP/WP/DB compatibility and the current rollback plan.
 3. Establish fresh backup and restore proof; separately approve the exact upload tuple before any mutation.
 4. In a separately approved staging execution, install only the accepted theme/plugin members and import only the approved draft WXR. Verify draft counts, site identity, anonymous denial, noindex, mail/analytics/payment/webhook suppression, no public commerce, no cross-site leakage, logs and rollback. Do not publish.
 5. After independent staging acceptance, consider the next affiliate site; no bulk provisioning or production release. All seven sites remain in scope. The existing Headless GarageAndGrid pilot proposal is a separate workstream.
@@ -115,12 +115,13 @@ No accepted runtime-only storefront theme/plugin package is presently evidenced 
 
 Each request stays HOLD. Do not combine them into a single upload or substitute the static HTML for any installed component.
 
-### Private ingress evidence form — use after the database match
+### Private ingress evidence form — require database match and containment sign-off
 
 Keep exact hostnames, provider IDs and timestamps in the private authorised reviewer record. A GitHub receipt should cite a private evidence reference and redacted decision only. Complete this form only as part of an authorised **read-only** observation; it is not permission to add access rules, upload an artifact or test the live site.
 
 - **Target binding:** reviewer ___; exact staging package reference ___; owner DB comparison MATCH / NO MATCH / NOT CHECKED ___; date and timezone ___; list of previously approved staging aliases ___.
-- **One row per approved alias and route.** Start with the exact staging homepage and WordPress REST entry; add only surfaces that the reviewer has already approved for this target. Record the authorised observation in a separate signed-in context, not the anonymous window.
+- **Mandatory before any WordPress request:** operator ___; reviewer ___; exact staging target/evidence reference ___; allowed window ___; WordPress jobs ___; provider Scheduled Tasks ___; outbound actions ___; each layer sign-off/evidence reference ___. Record all three dispositions from [pre-first-request staging isolation](#pre-first-request-staging-isolation-jobs-and-outbound-actions) before opening a homepage, REST or sign-in route, or using any other action that could reach PHP. Missing, unknown or unsigned evidence means HOLD; do not send a WordPress request. An owner-authorised provider-panel-only read that cannot trigger WordPress is separate evidence, not an ingress observation or permission to contact WordPress.
+- **One row per approved alias and route, only after both prerequisites are satisfied.** Start with the exact staging homepage and WordPress REST entry; add only surfaces that the reviewer has already approved for this target. Record the authorised observation in a separate signed-in context, not the anonymous window.
 
 | Approved alias reference | Exact approved route | Anonymous clean context: observed status, final host/path match, verified protection and no staged content | Authorised context: observed status, final host/path match, expected route marker and staging target | Disposition / evidence ref |
 |---|---|---|---|---|
